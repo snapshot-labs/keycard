@@ -36,7 +36,9 @@ const TYPES = {
   }
 };
 
+// An admin in config.json
 const OWNER = '0x220bc93D88C0aF11f1159eA89a885d5ADd3A7Cf6';
+const USER = '0x0000000000000000000000000000000000000003';
 
 const registered = new Set<string>();
 let profile: { name: string; twitter: string | null } | null;
@@ -45,10 +47,11 @@ let hub: http.Server;
 async function send(
   method: keyof typeof TYPES,
   wallet: Wallet,
-  fields: Record<string, string>
+  fields: Record<string, string>,
+  from = OWNER
 ) {
   const message = {
-    from: OWNER,
+    from,
     alias: wallet.address,
     ...fields,
     timestamp: Math.floor(Date.now() / 1e3)
@@ -60,17 +63,17 @@ async function send(
     .send({ method, params: { ...message, sig } });
 }
 
-const createKey = (wallet: Wallet, name: string) =>
-  send('create_key', wallet, { name });
+const createKey = (wallet: Wallet, name: string, from = OWNER) =>
+  send('create_key', wallet, { name }, from);
 
 async function getKey(key: string) {
   const [row] = await db.select().from(keys).where(eq(keys.key, key));
   return row;
 }
 
-function registeredWallet() {
+function registeredWallet(owner = OWNER) {
   const wallet = Wallet.createRandom();
-  registered.add(`${OWNER}:${wallet.address}`.toLowerCase());
+  registered.add(`${owner}:${wallet.address}`.toLowerCase());
   return wallet;
 }
 
@@ -97,10 +100,12 @@ beforeEach(async () => {
   registered.clear();
   profile = { name: 'Alice', twitter: 'alice' };
   await db.delete(keys).where(eq(keys.owner, OWNER));
+  await db.delete(keys).where(eq(keys.owner, USER));
 });
 
 afterAll(async () => {
   await cleanupDb(OWNER);
+  await cleanupDb(USER);
   hub.close();
   return closeDatabase();
 });
@@ -131,13 +136,23 @@ describe('POST / { method: create_key }', () => {
   });
 
   it('rejects more keys than allowed per owner', async () => {
-    const wallet = registeredWallet();
-    for (let i = 0; i < 10; i++) await createKey(wallet, `key ${i}`);
+    const wallet = registeredWallet(USER);
+    for (let i = 0; i < 10; i++) await createKey(wallet, `key ${i}`, USER);
 
-    const response = await createKey(wallet, 'one too many');
+    const response = await createKey(wallet, 'one too many', USER);
 
     expect(response.status).toBe(403);
     expect(response.body.error.data).toContain('Too many keys');
+  });
+
+  it('lets an admin create more keys, one per service', async () => {
+    const wallet = registeredWallet();
+    for (let i = 0; i < 10; i++) await createKey(wallet, `key ${i}`);
+
+    const response = await createKey(wallet, 'service 11');
+
+    expect(response.status).toBe(200);
+    expect(response.body.result.name).toBe('service 11');
   });
 
   it.each([
