@@ -15,6 +15,13 @@
       "when": 1788752495412,
       "tag": "0001_nosy_lizard",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797663547082,
+      "tag": "0002_reqs_total_bigint",
+      "breakpoints": true
     }
   ]
 }

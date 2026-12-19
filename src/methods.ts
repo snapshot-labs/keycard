@@ -29,6 +29,11 @@ const SIGNATURE_WINDOW = 300; // 5 minutes before or after the server time
 const USAGE_DAYS = 30;
 const USAGE_MONTHS = 12;
 const MAX_KEYS_PER_OWNER = 10;
+// One batch of log_reqs: brovider sends the requests of every key it saw in 30 s
+const MAX_KEYS_PER_BATCH = 1000;
+const MAX_REQS_PER_KEY = 1e8;
+
+const adminSet = new Set(admins.map(admin => admin.toLowerCase()));
 
 type GetKeysByOwnerParams = {
   from: string;
@@ -102,6 +107,8 @@ const getActiveKeys = async (app: string) => {
   return db
     .select({
       key: keys.key,
+      name: keys.name,
+      owner: keys.owner,
       tier: keys.tier,
       month_total: reqsMonthly.total
     })
@@ -156,6 +163,38 @@ export const logReq = async (key: string, app: string) => {
   }
 };
 
+// Counts sent in one call, `{ [key]: requests }`, for apps that serve too
+// many requests to call log_req once per request
+export const logReqs = async (app: string, counts: unknown) => {
+  try {
+    if (!apps.includes(app)) return { error: 'App is not allowed', code: 401 };
+    if (!counts || typeof counts !== 'object' || Array.isArray(counts))
+      return { error: 'Invalid counts', code: 400 };
+    const totals = new Map(Object.entries(counts));
+    if (
+      totals.size > MAX_KEYS_PER_BATCH ||
+      ![...totals.values()].every(
+        total =>
+          Number.isInteger(total) && total > 0 && total <= MAX_REQS_PER_KEY
+      )
+    )
+      return { error: 'Invalid counts', code: 400 };
+    if (!totals.size) return { success: true };
+
+    // Requests of a key deleted since the app read it are dropped
+    const active = await db
+      .select({ key: keys.key })
+      .from(keys)
+      .where(and(inArray(keys.key, [...totals.keys()]), eq(keys.active, true)));
+    for (const { key } of active)
+      await updateTotal(key, app, totals.get(key) as number);
+    return { success: true };
+  } catch (err) {
+    capture(err, { context: { app } });
+    return { error: 'Error while increasing counts', code: 500 };
+  }
+};
+
 export const getKeys = async (app: string) => {
   try {
     if (!apps.includes(app)) return { error: 'App is not allowed', code: 401 };
@@ -164,10 +203,19 @@ export const getKeys = async (app: string) => {
     const reset = nextMonthStart();
     const result = {
       [app]: {
-        key_counts: activeKeys.reduce((obj, { key, tier, month_total }) => {
-          obj[key] = { tier, month: month_total ?? 0 };
-          return obj;
-        }, {}),
+        key_counts: activeKeys.reduce(
+          (obj, { key, name, owner, tier, month_total }) => {
+            // `admin`: a key of ours (owned by an admin), e.g. one per service
+            obj[key] = {
+              tier,
+              month: month_total ?? 0,
+              name,
+              admin: adminSet.has(owner.toLowerCase())
+            };
+            return obj;
+          },
+          {}
+        ),
         limits: limits[app],
         reset
       }
@@ -298,7 +346,11 @@ export const createKey = async (params: CreateKeyParams) => {
     // Also rejects a replayed signature, as it carries the same name
     if (ownerKeys.some(row => row.name === params.name))
       return { error: 'Name already used', code: 409 };
-    if (ownerKeys.length >= MAX_KEYS_PER_OWNER)
+    // Admins create one key per service of ours
+    if (
+      !adminSet.has(auth.owner.toLowerCase()) &&
+      ownerKeys.length >= MAX_KEYS_PER_OWNER
+    )
       return { error: 'Too many keys', code: 403 };
 
     const key = sha256(randomUUID() + auth.owner);

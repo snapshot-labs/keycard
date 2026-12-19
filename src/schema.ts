@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   customType,
   index,
@@ -43,7 +44,8 @@ export const reqs = pgTable(
   {
     key: text().notNull(),
     app: text().notNull(),
-    total: integer().notNull().default(0),
+    // All time: brovider's busiest key passes the integer limit within a year
+    total: bigint({ mode: 'number' }).notNull().default(0),
     last_active: timestamp({ withTimezone: true }).notNull().defaultNow()
   },
   table => [primaryKey({ columns: [table.key, table.app] })]

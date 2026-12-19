@@ -12,6 +12,8 @@ This API is responsible for managing keys and counts for all snapshot APIs
 
 New keys created via the `whitelist` method default to the **Free** tier (id `0`).
 
+`brovider` (the RPC proxy) has no limit: it only reports the requests of each key, with `log_reqs`.
+
 Make sure to update limits in `src/config.json`
 
 ## Getting Started (Local Development)
@@ -61,6 +63,10 @@ This should start the service to be listening on port 3007.
 
 ### get_keys
 
+Returns every active key with its tier, its requests this month on the app, its
+name, and `admin: true` when its owner is listed in `admins` (keys of our own
+services).
+
 ```sh
 curl --location 'https://keycard.snapshot.org/' \
 --header 'accept: application/json' \
@@ -89,6 +95,29 @@ curl --location 'https://keycard.snapshot.org/' \
     "params": {
         "key": "<API_KEY>",
         "app": "snapshot-hub"
+    },
+    "id": "123456789"
+}'
+```
+
+### log_reqs
+
+Adds the requests an app counted per key since its last call, for apps that
+serve too many requests to call `log_req` for each one (brovider sends one call
+every 30 seconds). Each count is a whole number from 1 to 100,000,000. Unknown
+and deleted keys are ignored.
+
+```sh
+curl --location 'https://keycard.snapshot.org/' \
+--header 'accept: application/json' \
+--header 'content-type: application/json' \
+--header 'secret: <APP_SECRET>' \
+--data '{
+    "jsonrpc": "2.0",
+    "method": "log_reqs",
+    "params": {
+        "app": "brovider",
+        "counts": { "<API_KEY>": 1250 }
     },
     "id": "123456789"
 }'
@@ -154,7 +183,8 @@ curl --location 'https://keycard.snapshot.org/' \
 Creates a new Free tier key for the caller and returns it. Authenticated like
 `get_keys_by_owner`, with the type
 `CreateKey { from: address, alias: address, name: string, timestamp: uint64 }`.
-An owner can hold up to 10 active keys, each with a different name, and needs a
+An owner can hold up to 10 active keys (no limit for admins, who hold one key
+per Snapshot service), each with a different name, and needs a
 Snapshot profile with a name and an X handle (checked on the hub).
 
 ```sh

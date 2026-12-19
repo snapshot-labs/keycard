@@ -9,32 +9,32 @@ import {
   reqsMonthly
 } from './schema';
 
-export const updateTotal = async (key: string, app: string) => {
+export const updateTotal = async (key: string, app: string, count = 1) => {
   // Independent approximate counters; no cross-row atomicity needed, so no
-  // transaction. A rare partial failure just undercounts by one, self-heals.
+  // transaction. A rare partial failure just undercounts, self-heals.
   // Kept sequential on purpose: Promise.all would grab 2 pool connections per
   // request on this hot path, and the tight single-instance pool makes that
   // connection pressure cost more than the saved latency.
   await db
     .insert(reqs)
-    .values({ key, app, total: 1 })
+    .values({ key, app, total: count })
     .onConflictDoUpdate({
       target: [reqs.key, reqs.app],
-      set: { total: sql`${reqs.total} + 1`, last_active: sql`now()` }
+      set: { total: sql`${reqs.total} + ${count}`, last_active: sql`now()` }
     });
   await db
     .insert(reqsDaily)
-    .values({ key, app, day: currentDay, total: 1 })
+    .values({ key, app, day: currentDay, total: count })
     .onConflictDoUpdate({
       target: [reqsDaily.key, reqsDaily.day, reqsDaily.app],
-      set: { total: sql`${reqsDaily.total} + 1` }
+      set: { total: sql`${reqsDaily.total} + ${count}` }
     });
   await db
     .insert(reqsMonthly)
-    .values({ key, app, month: currentMonth, total: 1 })
+    .values({ key, app, month: currentMonth, total: count })
     .onConflictDoUpdate({
       target: [reqsMonthly.key, reqsMonthly.month, reqsMonthly.app],
-      set: { total: sql`${reqsMonthly.total} + 1` }
+      set: { total: sql`${reqsMonthly.total} + ${count}` }
     });
 };
 

@@ -1,0 +1,1 @@
+ALTER TABLE "reqs" ALTER COLUMN "total" SET DATA TYPE bigint;

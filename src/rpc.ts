@@ -13,6 +13,7 @@ import {
   getKeys,
   getKeysByOwner,
   logReq,
+  logReqs,
   renameKey,
   whitelistAddress
 } from './methods';
@@ -36,6 +37,8 @@ router.post('/', authChecker, async (req, res) => {
   try {
     let result: any = {};
     if (method === 'log_req') result = await logReq(params.key, params.app);
+    else if (method === 'log_reqs')
+      result = await logReqs(params.app, params.counts);
     else if (method === 'get_keys') result = await getKeys(params.app);
     else if (method === 'get_keys_by_owner')
       result = await getKeysByOwner(params);
