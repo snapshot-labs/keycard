@@ -22,6 +22,13 @@
       "when": 1797663547082,
       "tag": "0002_reqs_total_bigint",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797749427525,
+      "tag": "0003_reqs_totals_bigint",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,6 @@ import {
   boolean,
   customType,
   index,
-  integer,
   pgTable,
   primaryKey,
   smallint,
@@ -57,7 +56,8 @@ export const reqsDaily = pgTable(
     key: text().notNull(),
     app: text().notNull(),
     day: text().notNull(),
-    total: integer().notNull().default(0)
+    // Like `reqs`: a busy key could pass the integer limit within a month
+    total: bigint({ mode: 'number' }).notNull().default(0)
   },
   table => [primaryKey({ columns: [table.key, table.day, table.app] })]
 );
@@ -68,7 +68,7 @@ export const reqsMonthly = pgTable(
     key: text().notNull(),
     app: text().notNull(),
     month: text().notNull(),
-    total: integer().notNull().default(0)
+    total: bigint({ mode: 'number' }).notNull().default(0)
   },
   table => [
     primaryKey({ columns: [table.key, table.month, table.app] }),
