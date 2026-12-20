@@ -73,11 +73,22 @@ describe('POST / { method: log_reqs }', () => {
   });
 
   it('keeps totals above the 32-bit integer limit', async () => {
-    await db.insert(reqs).values({ key: KEY, app: APP, total: 2 ** 31 - 10 });
+    const total = 2 ** 31 - 10;
+    await db.insert(reqs).values({ key: KEY, app: APP, total });
+    await db
+      .insert(reqsDaily)
+      .values({ key: KEY, app: APP, day: currentDay, total });
+    await db
+      .insert(reqsMonthly)
+      .values({ key: KEY, app: APP, month: currentMonth, total });
 
     await logReqs({ app: APP, counts: { [KEY]: 100 } });
 
-    expect((await getTotals(KEY))[0]).toBe(2 ** 31 + 90);
+    expect(await getTotals(KEY)).toEqual([
+      2 ** 31 + 90,
+      2 ** 31 + 90,
+      2 ** 31 + 90
+    ]);
   });
 
   it('drops the requests of unknown and deleted keys', async () => {
